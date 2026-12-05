@@ -1,0 +1,55 @@
+# テストしてから、イメージを ghcr.io/aislop-inc/hcwebhook-ohs-bridge に push する。
+# 使う側では、ここで出力される digest で固定する。
+name: image
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/aislop-inc/hcwebhook-ohs-bridge
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e #v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Set up Docker Buildx
+        if: github.event_name != 'pull_request'
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c #v4.2.0
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 #v4.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        if: github.event_name != 'pull_request'
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            --provenance=false \
+            --tag "${IMAGE}:${TAG}" \
+            --tag "${IMAGE}:main" \
+            --metadata-file "${RUNNER_TEMP}/meta.json" \
+            --push .
+          DIGEST=$(jq -r '."containerimage.digest"' "${RUNNER_TEMP}/meta.json")
+          echo "${IMAGE}:${TAG}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
