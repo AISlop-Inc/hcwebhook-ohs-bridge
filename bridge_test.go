@@ -270,6 +270,23 @@ func TestIngestHandlerUpstreamError(t *testing.T) {
 	}
 }
 
+func TestIngestHandlerTestPayloadIsNotUploaded(t *testing.T) {
+	f := &fakeOHS{}
+	h := newBridge(t, f)
+	body := strings.Replace(samplePayload, `"timezone": "Asia/Tokyo",`, `"timezone": "Asia/Tokyo", "test": true,`, 1)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(body)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"test":true`) {
+		t.Errorf("body = %s", rec.Body)
+	}
+	if f.minted != 0 || len(f.uploads) != 0 {
+		t.Errorf("test payload reached OHS: minted %d uploads %d", f.minted, len(f.uploads))
+	}
+}
+
 func TestIngestHandlerBadJSON(t *testing.T) {
 	h := newBridge(t, &fakeOHS{})
 	rec := httptest.NewRecorder()

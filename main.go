@@ -106,6 +106,7 @@ func getenv(k, def string) string {
 }
 
 type ingestResult struct {
+	Test    bool           `json:"test,omitempty"`
 	Records int            `json:"records"`
 	Parts   int            `json:"parts"`
 	Skipped map[string]int `json:"skipped,omitempty"`
@@ -135,6 +136,14 @@ func ingestHandler(client *ohsClient, maxBody int64, logger *slog.Logger) http.H
 			return
 		}
 
+		// HC Webhook の「Webhook をテスト」は、作り物のデータに "test": true を付けて送る（MockPayloadBuilder.kt）。
+		// 変換できることだけ確かめて、OHS には送らない。
+		if isTestPayload(body) {
+			logger.Info("test payload", "records", len(lines), "parts", len(parts), "skipped", skipped)
+			writeJSON(w, http.StatusOK, ingestResult{Test: true, Records: len(lines), Parts: len(parts), Skipped: skipped})
+			return
+		}
+
 		batch := batchID(body)
 		for _, p := range parts {
 			if err := client.upload(r.Context(), batch, p); err != nil {
@@ -147,6 +156,13 @@ func ingestHandler(client *ohsClient, maxBody int64, logger *slog.Logger) http.H
 		logger.Info("ingested", "batch", batch, "records", len(lines), "parts", len(parts), "skipped", skipped)
 		writeJSON(w, http.StatusOK, ingestResult{Records: len(lines), Parts: len(parts), Skipped: skipped})
 	})
+}
+
+func isTestPayload(body []byte) bool {
+	var p struct {
+		Test bool `json:"test"`
+	}
+	return json.Unmarshal(body, &p) == nil && p.Test
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -158,7 +158,7 @@ func convert(body []byte) ([]line, map[string]int, error) {
 
 	for _, key := range keys {
 		switch key {
-		case "timestamp", "app_version", "timezone":
+		case "timestamp", "app_version", "timezone", "test":
 			continue
 		case "deleted":
 			ls, err := convertDeleted(root[key], root["timestamp"])
